@@ -1,14 +1,32 @@
 "use client";
 
 import { useState } from "react";
-import { askQuestion } from "@/lib/api";
-import type { AskResult } from "@/lib/types";
+import { askBook } from "@/lib/book-api";
+import type { BookAnswer, BookSource, HistoryEntry } from "@/lib/types";
 import { useLang } from "@/lib/lang";
-import { AnswerCard } from "@/components/AnswerCard";
-import { NeedsReviewState } from "@/components/NeedsReviewState";
+import { BookAnswerCard } from "@/components/BookAnswerCard";
+import { BookReferenceCard } from "@/components/BookReferenceCard";
 import { PipelineDiagram } from "@/components/PipelineDiagram";
-import { SourceCard } from "@/components/SourceCard";
-import { VerificationBadge } from "@/components/VerificationBadge";
+
+const BOOK_TITLE = "بہشتی زیور";
+const BOOK_AUTHOR = "حکیم الامت مجدد ملت مولانا اشرف علی تھانوی نور اللہ مرقدہ";
+
+function traceDetails(source?: BookSource) {
+  const trace: Array<{ label: string; value: string }> = [];
+  if (source?.chunk_id !== undefined && source.chunk_id !== null) {
+    trace.push({ label: "Chunk ID", value: String(source.chunk_id) });
+  }
+  if (source?.paragraph_ids) {
+    const ids = Array.isArray(source.paragraph_ids)
+      ? source.paragraph_ids.join(", ")
+      : source.paragraph_ids;
+    if (ids) trace.push({ label: "Paragraph IDs", value: ids });
+  }
+  if (source?.distance !== undefined && source.distance !== null) {
+    trace.push({ label: "Distance", value: String(source.distance) });
+  }
+  return trace;
+}
 
 const EXAMPLES = {
   en: [
@@ -26,26 +44,27 @@ const EXAMPLES = {
 export default function FatwasPage() {
   const { lang, locale, t } = useLang();
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<AskResult | null>(null);
+  const [result, setResult] = useState<BookAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [activeCitation, setActiveCitation] = useState<number | null>(null);
+  const source = result?.sources?.[0];
 
   async function submit() {
+    const submittedQuery = query.trim();
     setBusy(true);
     setError("");
     setResult(null);
 
     try {
-      const answer = await askQuestion(query, lang);
+      const answer = await askBook("bahishti-zewar", submittedQuery);
       setResult(answer);
       try {
         const history = JSON.parse(
           localStorage.getItem("sanad-history") ?? "[]",
-        ) as Array<{ query: string; result: AskResult }>;
+        ) as HistoryEntry[];
         localStorage.setItem(
           "sanad-history",
-          JSON.stringify([{ query, result: answer }, ...history].slice(0, 20)),
+          JSON.stringify([{ query: submittedQuery, result: answer, collection: "bahishti-zewar" }, ...history].slice(0, 20)),
         );
       } catch {
         setError(t(
@@ -72,8 +91,8 @@ export default function FatwasPage() {
         </h1>
         <p className={`mt-5 max-w-[60ch] text-[17px] leading-[2.2] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
           {t(
-            "Search Islamic rulings and review the cited fatwa sources alongside each answer.",
-            "شرعی مسائل کے جوابات تلاش کریں اور ہر جواب کے ساتھ مستند فتاویٰ کے مآخذ بھی دیکھیں۔",
+            "Search Bahishti Zewar and review its relevant heading and source details alongside each answer.",
+            "بہشتی زیور میں مسائل تلاش کریں اور ہر جواب کے ساتھ متعلقہ عنوان اور ماخذ کی تفصیلات دیکھیں۔",
           )}
         </p>
       </section>
@@ -119,7 +138,7 @@ export default function FatwasPage() {
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <p className={`text-[13px] text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}>
-            {t("Every grounded answer includes its source fatwas.", "مستند جواب کے ساتھ اس کے مآخذ بھی دکھائے جاتے ہیں۔")}
+            {t("Each answer includes its Bahishti Zewar reference.", "ہر جواب کے ساتھ بہشتی زیور کا حوالہ دکھایا جائے گا۔")}
           </p>
           <button
             type="submit"
@@ -147,36 +166,21 @@ export default function FatwasPage() {
       )}
 
       {result && (
-        <section className="mt-8 max-w-[800px] space-y-6">
-          {result.confidence === "grounded" ? (
-            <AnswerCard
-              answer={result.answer}
-              englishTranslation={result.englishTranslation}
-              citations={result.citations}
-              activeCitation={activeCitation}
-              onActivate={setActiveCitation}
-            />
-          ) : (
-            <NeedsReviewState
-              reason={result.citations.length ? "weak-match" : "no-sources"}
-              sourceCount={result.citations.length}
-            />
-          )}
-          {result.citations.length > 0 && (
-            <aside aria-label={t("Fatwa verification and sources", "فتویٰ کی تصدیق اور مآخذ")} className="space-y-4">
-              <VerificationBadge confidence={result.confidence} sourceCount={result.citations.length} />
-              {result.citations.map((citation) => (
-                <SourceCard
-                  key={citation.n}
-                  citation={citation}
-                  active={activeCitation === citation.n}
-                  onActivate={setActiveCitation}
-                  showExcerpt={false}
-                  showMatch={false}
-                />
-              ))}
-            </aside>
-          )}
+        <section className="mt-8 grid max-w-[1120px] gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <BookAnswerCard
+            answer={result.answer}
+            englishTranslation={result.english_translation}
+          />
+          <BookReferenceCard
+            bookTitle={source?.book_title?.trim() || BOOK_TITLE}
+            author={source?.author?.trim() || BOOK_AUTHOR}
+            fields={[{
+              label: t("Heading", "عنوان"),
+              value: source?.heading?.trim() || t("Heading not provided", "عنوان دستیاب نہیں"),
+            }]}
+            trace={traceDetails(source)}
+            snippet={source?.snippet}
+          />
         </section>
       )}
     </main>

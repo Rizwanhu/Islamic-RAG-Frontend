@@ -8,7 +8,7 @@ import { SourceCard } from "@/components/SourceCard";
 import { VerificationBadge } from "@/components/VerificationBadge";
 import { useLang } from "@/lib/lang";
 import { askQuestion } from "@/lib/api";
-import type { AskResult } from "@/lib/types";
+import type { AskResult, HistoryEntry } from "@/lib/types";
 
 const sunnahResponseSchema = z.object({
   answer: z.string(),
@@ -246,7 +246,7 @@ export default function ComparePage() {
         try {
           const history = JSON.parse(
             localStorage.getItem("sanad-history") ?? "[]",
-          ) as Array<{ query: string; result: AskResult }>;
+          ) as HistoryEntry[];
           localStorage.setItem(
             "sanad-history",
             JSON.stringify([...fatwaHistory, ...history].slice(0, 20)),

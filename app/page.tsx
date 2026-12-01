@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { askQuestion } from "@/lib/api";
-import type { AskResult } from "@/lib/types";
+import type { AskResult, HistoryEntry } from "@/lib/types";
 import { useLang } from "@/lib/lang";
 import { QueryInput, type QuestionCategory } from "@/components/QueryInput";
 import { AnswerCard } from "@/components/AnswerCard";
@@ -124,6 +124,13 @@ export default function Home() {
   const conversationEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (turns.length === 0) return;
+
+    document.documentElement.classList.add("chat-active");
+    return () => document.documentElement.classList.remove("chat-active");
+  }, [turns.length]);
+
+  useEffect(() => {
     if (turns.length > 0) {
       const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "auto"
@@ -179,7 +186,7 @@ export default function Home() {
 
       if (fatwa) {
         try {
-          const history = JSON.parse(localStorage.getItem("sanad-history") ?? "[]") as Array<{ query: string; result: AskResult }>;
+          const history = JSON.parse(localStorage.getItem("sanad-history") ?? "[]") as HistoryEntry[];
           localStorage.setItem("sanad-history", JSON.stringify([{ query: submittedQuery, result: fatwa }, ...history].slice(0, 20)));
         } catch {
           setHistoryError(t(
@@ -220,7 +227,7 @@ export default function Home() {
   const pinnedMessages = turns.filter((turn) => pinnedTurns.includes(turn.id));
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen ">
       {turns.length === 0 ? (
         <main className="mx-auto w-full max-w-[1120px] px-5 py-14 sm:py-20">
           <section className="max-w-[760px]">
@@ -228,7 +235,7 @@ export default function Home() {
             <h1 dir={locale.dir} className="mt-4 font-display text-5xl leading-[1.05] text-text sm:text-7xl">{t("Ask. Retrieve. Verify.", "پوچھیے، تلاش کیجیے، تصدیق کیجیے۔")}</h1>
             <p className="mt-6 max-w-[58ch] text-[16px] leading-7 text-text-muted">{t("Ask about Sunnah or fiqh and get answers grounded in the relevant sources, with passages visible for inspection.", "سنت یا فقہ کے بارے میں سوال پوچھیے اور متعلقہ مستند ماخذ کے ساتھ جواب حاصل کیجیے۔")}</p>
           </section>
-          <section aria-label={t("Choose a collection", "مجموعہ منتخب کریں")} className="mt-10 grid max-w-[760px] gap-4 sm:grid-cols-2">
+          <section aria-label={t("Choose a collection", "مجموعہ منتخب کریں")} className="mt-10 grid max-w-[760px] gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Link href="/fatwas" className="panel block p-5 transition-colors hover:border-gold/40">
               <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Fatwa", "فتویٰ")}</h2>
               <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
@@ -241,16 +248,22 @@ export default function Home() {
                 {t("Explore answers and passages from Pyarey Nabi ki Pyari Sunnatein.", "پیارے نبی ﷺ کی پیاری سنتیں کتاب سے جوابات اور اقتباسات تلاش کریں۔")}
               </p>
             </Link>
+            <Link href="/tasawwuf" className="panel block p-5 transition-colors hover:border-gold/40">
+              <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Tasawwuf", "تصوف")}</h2>
+              <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+                {t("Search guidance from Rah-e-Sulook ke Adaab aur Huqooq-e-Sheikh.", "راہِ سلوک کے آداب اور حقوقِ شیخ سے رہنمائی حاصل کریں۔")}
+              </p>
+            </Link>
           </section>
           <section className="mt-12">
             <QueryInput value={query} onChange={setQuery} onSubmit={submit} busy={busy} category={category} onCategoryChange={setCategory} />
           </section>
         </main>
       ) : (
-        <main className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[1440px] flex-col px-5 pb-2 pt-8">
-          <div className={`mx-auto grid w-full max-w-[1400px] flex-1 gap-6 ${pinnedMessages.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_250px]" : "lg:grid-cols-1"}`}>
-            <div className={`mx-auto flex min-w-0 flex-col ${pinnedMessages.length > 0 ? "w-full" : "w-full max-w-[1120px]"}`}>
-              <section className="min-w-0 flex-1">
+        <main className="mx-auto  flex h-[calc(100dvh-4rem)] w-full max-w-[1440px] flex-col overflow-hidden px-5 pb-2 pt-8">
+          <div className={`mx-auto grid min-h-0 w-full max-w-[1400px] flex-1 gap-6 ${pinnedMessages.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_250px]" : "lg:grid-cols-1"} `}>
+            <div className={`mx-auto flex min-h-0 min-w-0 flex-col ${pinnedMessages.length > 0 ? "w-full" : "w-full max-w-[1120px]"} `}>
+              <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain scrollbar-hidden">
             <header className="mb-8 flex items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] uppercase tracking-[.16em] text-gold">Sanad</p>
@@ -428,7 +441,7 @@ export default function Home() {
             <div ref={conversationEnd} aria-hidden="true" className="h-4 scroll-mb-40" />
               </section>
 
-          <div className="sticky bottom-0 z-20 w-full bg-ink/90 pb-3 pt-3 backdrop-blur-md">
+          <div className="z-20 w-full shrink-0 bg-background pb-3 pt-3">
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -451,7 +464,7 @@ export default function Home() {
                 lang={locale.code}
                 rows={2}
                 placeholder={t("Ask a follow-up question…", "مزید سوال پوچھیے…")}
-                className={`w-full resize-none bg-transparent px-2 py-2 text-[15px] leading-[1.8] text-text outline-none placeholder:text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}
+                className={`scrollbar-hidden max-h-32 w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-[15px] leading-[1.8] text-text outline-none placeholder:text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}
                 disabled={busy}
               />
               <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">

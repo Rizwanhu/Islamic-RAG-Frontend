@@ -1,15 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { BookAnswerCard } from "@/components/BookAnswerCard";
-import { BookReferenceCard } from "@/components/BookReferenceCard";
+import { BookCollectionAnswer } from "@/components/BookCollectionAnswer";
 import { PipelineDiagram } from "@/components/PipelineDiagram";
 import { askBook } from "@/lib/book-api";
 import { useLang } from "@/lib/lang";
-import type { BookAnswer, BookSource } from "@/lib/types";
-
-const BOOK_TITLE = "راہِ سلوک کے آداب اور حقوقِ شیخ";
-const BOOK_AUTHOR = "حضرت مولانا شاہ حکیم محمد اختر صاحب رحمۃ اللہ علیہ";
+import type { BookAnswer } from "@/lib/types";
 
 const SUGGESTIONS = {
   en: [
@@ -23,17 +19,6 @@ const SUGGESTIONS = {
     "طالبِ حق اپنے شیخ سے کس طرح فائدہ اٹھائے؟",
   ],
 };
-
-function traceDetails(source?: BookSource) {
-  const trace: Array<{ label: string; value: string }> = [];
-  if (source?.record_id !== undefined && source.record_id !== null) {
-    trace.push({ label: "Record ID", value: String(source.record_id) });
-  }
-  if (source?.distance !== undefined && source.distance !== null) {
-    trace.push({ label: "Distance", value: String(source.distance) });
-  }
-  return trace;
-}
 
 export default function TasawwufPage() {
   const { lang, locale, t } = useLang();
@@ -61,14 +46,16 @@ export default function TasawwufPage() {
     }
   }
 
-  const source = result?.sources?.[0];
+  const bookTitle = lang === "ur"
+    ? "راہِ سلوک کے آداب اور حقوقِ شیخ"
+    : "Etiquettes of the Spiritual Path and the Rights of the Shaykh";
 
   return (
     <main className="mx-auto w-full max-w-[1120px] px-5 py-14 sm:py-20" dir={locale.dir} lang={locale.code}>
       <section className="max-w-[800px]">
         <p className="text-[12px] uppercase tracking-[.18em] text-gold">Sanad · {t("Tasawwuf", "تصوف")}</p>
         <h1 className={`mt-4 text-4xl leading-[1.8] text-text sm:text-6xl ${lang === "ur" ? "font-urdu" : "font-display"}`}>
-          {BOOK_TITLE}
+          {bookTitle}
         </h1>
         <p className={`mt-5 max-w-[60ch] text-[17px] leading-[2.2] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
           {t(
@@ -140,24 +127,8 @@ export default function TasawwufPage() {
       )}
 
       {result && (
-        <section className="mt-8 grid max-w-[1120px] gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <BookAnswerCard answer={result.answer} englishTranslation={result.english_translation} />
-          <BookReferenceCard
-            bookTitle={source?.book_title?.trim() || BOOK_TITLE}
-            author={source?.author?.trim() || BOOK_AUTHOR}
-            fields={[
-              {
-                label: t("Chapter", "باب"),
-                value: source?.chapter?.trim() || t("Chapter not provided", "باب دستیاب نہیں"),
-              },
-              {
-                label: t("Section", "فصل"),
-                value: source?.section?.trim() || t("Section not provided", "فصل دستیاب نہیں"),
-              },
-            ]}
-            trace={traceDetails(source)}
-            snippet={source?.snippet}
-          />
+        <section className="mt-8 max-w-[800px] space-y-6">
+          <BookCollectionAnswer collection="tasawwuf" result={result} />
         </section>
       )}
     </main>

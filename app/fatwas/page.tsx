@@ -2,30 +2,25 @@
 
 import { useState } from "react";
 import { askBook } from "@/lib/book-api";
-import type { BookAnswer, BookSource, HistoryEntry } from "@/lib/types";
+import { askQuestion } from "@/lib/api";
+import type { AskResult, BookAnswer, HistoryEntry } from "@/lib/types";
 import { useLang } from "@/lib/lang";
-import { BookAnswerCard } from "@/components/BookAnswerCard";
-import { BookReferenceCard } from "@/components/BookReferenceCard";
+import { AnswerCard } from "@/components/AnswerCard";
+import { BookCollectionAnswer } from "@/components/BookCollectionAnswer";
+import { NeedsReviewState } from "@/components/NeedsReviewState";
 import { PipelineDiagram } from "@/components/PipelineDiagram";
+import { SourceCard } from "@/components/SourceCard";
+import { VerificationBadge } from "@/components/VerificationBadge";
 
-const BOOK_TITLE = "بہشتی زیور";
-const BOOK_AUTHOR = "حکیم الامت مجدد ملت مولانا اشرف علی تھانوی نور اللہ مرقدہ";
+type FatwaCollection = "original" | "bahishti-zewar" | "all";
 
-function traceDetails(source?: BookSource) {
-  const trace: Array<{ label: string; value: string }> = [];
-  if (source?.chunk_id !== undefined && source.chunk_id !== null) {
-    trace.push({ label: "Chunk ID", value: String(source.chunk_id) });
-  }
-  if (source?.paragraph_ids) {
-    const ids = Array.isArray(source.paragraph_ids)
-      ? source.paragraph_ids.join(", ")
-      : source.paragraph_ids;
-    if (ids) trace.push({ label: "Paragraph IDs", value: ids });
-  }
-  if (source?.distance !== undefined && source.distance !== null) {
-    trace.push({ label: "Distance", value: String(source.distance) });
-  }
-  return trace;
+function settle<T>(request: Promise<T> | null) {
+  return request
+    ? request.then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      )
+    : Promise.resolve(null);
 }
 
 const EXAMPLES = {
@@ -44,39 +39,58 @@ const EXAMPLES = {
 export default function FatwasPage() {
   const { lang, locale, t } = useLang();
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<BookAnswer | null>(null);
+  const [collection, setCollection] = useState<FatwaCollection>("original");
+  const [result, setResult] = useState<{ original: AskResult | null; bahishtiZewar: BookAnswer | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const source = result?.sources?.[0];
+  const [activeCitation, setActiveCitation] = useState<number | null>(null);
 
   async function submit() {
     const submittedQuery = query.trim();
+    const submittedCollection = collection;
+    if (!submittedQuery || busy) return;
     setBusy(true);
     setError("");
     setResult(null);
+    setActiveCitation(null);
 
     try {
-      const answer = await askBook("bahishti-zewar", submittedQuery);
-      setResult(answer);
-      try {
-        const history = JSON.parse(
-          localStorage.getItem("sanad-history") ?? "[]",
-        ) as HistoryEntry[];
-        localStorage.setItem(
-          "sanad-history",
-          JSON.stringify([{ query: submittedQuery, result: answer, collection: "bahishti-zewar" }, ...history].slice(0, 20)),
-        );
-      } catch {
-        setError(t(
-          "The answer was retrieved, but could not be saved to browser history.",
-          "جواب حاصل ہو گیا، لیکن اسے براؤزر کی سابقہ فہرست میں محفوظ نہیں کیا جا سکا۔",
-        ));
+      const [originalOutcome, bahishtiOutcome] = await Promise.all([
+        settle(submittedCollection !== "bahishti-zewar" ? askQuestion(submittedQuery, lang) : null),
+        settle(submittedCollection !== "original" ? askBook("bahishti-zewar", submittedQuery) : null),
+      ]);
+      const original = originalOutcome?.status === "fulfilled" ? originalOutcome.value : null;
+      const bahishtiZewar = bahishtiOutcome?.status === "fulfilled" ? bahishtiOutcome.value : null;
+      setResult({ original, bahishtiZewar });
+
+      const errors = [
+        originalOutcome?.status === "rejected"
+          ? `Original Fatwa: ${originalOutcome.reason instanceof Error ? originalOutcome.reason.message : "The service could not be reached."}`
+          : null,
+        bahishtiOutcome?.status === "rejected"
+          ? `Bahishti Zewar: ${bahishtiOutcome.reason instanceof Error ? bahishtiOutcome.reason.message : "The service could not be reached."}`
+          : null,
+      ].filter((message): message is string => message !== null);
+      if (errors.length > 0) setError(errors.join("\n"));
+
+      const historyItems: HistoryEntry[] = [
+        ...(original ? [{ query: submittedQuery, result: original, collection: "original-fatwa" }] : []),
+        ...(bahishtiZewar ? [{ query: submittedQuery, result: bahishtiZewar, collection: "bahishti-zewar" }] : []),
+      ];
+      if (historyItems.length > 0) {
+        try {
+          const history = JSON.parse(localStorage.getItem("sanad-history") ?? "[]") as HistoryEntry[];
+          localStorage.setItem("sanad-history", JSON.stringify([...historyItems, ...history].slice(0, 20)));
+        } catch {
+          setError((current) => [
+            current,
+            t(
+              "The answer was retrieved, but could not be saved to browser history.",
+              "جواب حاصل ہو گیا، لیکن اسے براؤزر کی سابقہ فہرست میں محفوظ نہیں کیا جا سکا۔",
+            ),
+          ].filter(Boolean).join("\n"));
+        }
       }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t(
-        "The Fatwa service could not be reached.",
-        "فتویٰ کی خدمت سے رابطہ نہیں ہو سکا۔",
-      ));
     } finally {
       setBusy(false);
     }
@@ -91,8 +105,8 @@ export default function FatwasPage() {
         </h1>
         <p className={`mt-5 max-w-[60ch] text-[17px] leading-[2.2] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
           {t(
-            "Search Bahishti Zewar and review its relevant heading and source details alongside each answer.",
-            "بہشتی زیور میں مسائل تلاش کریں اور ہر جواب کے ساتھ متعلقہ عنوان اور ماخذ کی تفصیلات دیکھیں۔",
+            "Search the original Fatwa collection, Bahishti Zewar, or both, and review their references alongside each answer.",
+            "اصل فتاویٰ، بہشتی زیور یا دونوں میں تلاش کریں اور ہر جواب کے ساتھ اس کا حوالہ دیکھیں۔",
           )}
         </p>
       </section>
@@ -104,7 +118,25 @@ export default function FatwasPage() {
           if (query.trim() && !busy) void submit();
         }}
       >
-        <label htmlFor="fatwa-query" className={`text-[15px] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+        <label htmlFor="fatwa-collection" className={`text-[15px] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+          {t("Search in", "تلاش کریں")}
+        </label>
+        <select
+          id="fatwa-collection"
+          value={collection}
+          onChange={(event) => {
+            const selected = event.currentTarget.value;
+            if (selected === "original" || selected === "bahishti-zewar" || selected === "all") {
+              setCollection(selected);
+            }
+          }}
+          className="recessed mt-3 block rounded-[var(--radius-chip)] px-3 py-2 text-[13px] text-text outline-none focus:border-gold/60"
+        >
+          <option value="original">{t("Original Fatwa (default)", "اصل فتویٰ (طے شدہ)")}</option>
+          <option value="bahishti-zewar">{t("Bahishti Zewar", "بہشتی زیور")}</option>
+          <option value="all">{t("Select all Fatwa sources", "تمام فتاویٰ کے مآخذ")}</option>
+        </select>
+        <label htmlFor="fatwa-query" className={`mt-4 block text-[15px] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
           {t("Your question", "آپ کا سوال")}
         </label>
         <textarea
@@ -138,7 +170,7 @@ export default function FatwasPage() {
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <p className={`text-[13px] text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}>
-            {t("Each answer includes its Bahishti Zewar reference.", "ہر جواب کے ساتھ بہشتی زیور کا حوالہ دکھایا جائے گا۔")}
+            {t("References are shown for each selected source.", "منتخب ماخذ کا حوالہ ہر جواب کے ساتھ دکھایا جائے گا۔")}
           </p>
           <button
             type="submit"
@@ -151,7 +183,7 @@ export default function FatwasPage() {
       </form>
 
       {error && (
-        <p role="alert" className={`mt-5 max-w-[800px] rounded-[var(--radius-chip)] border border-red-400/40 bg-red-950/30 p-4 text-red-200 ${lang === "ur" ? "font-urdu" : ""}`}>
+        <p role="alert" className={`mt-5 max-w-[800px] whitespace-pre-line rounded-[var(--radius-chip)] border border-red-400/40 bg-red-950/30 p-4 text-red-200 ${lang === "ur" ? "font-urdu" : ""}`}>
           {error}
         </p>
       )}
@@ -160,27 +192,56 @@ export default function FatwasPage() {
         <div className="panel mt-8 max-w-[800px] p-6">
           <PipelineDiagram activeKey="verify" compact />
           <p className={`mt-5 text-center text-sm text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
-            {t("Searching fatwa sources…", "فتاویٰ کے مآخذ میں تلاش جاری ہے…")}
+            {collection === "original"
+              ? t("Searching the original Fatwa collection…", "اصل فتاویٰ میں تلاش جاری ہے…")
+              : collection === "bahishti-zewar"
+                ? t("Searching Bahishti Zewar…", "بہشتی زیور میں تلاش جاری ہے…")
+                : t("Searching all Fatwa sources…", "تمام فتاویٰ کے مآخذ میں تلاش جاری ہے…")}
           </p>
         </div>
       )}
 
       {result && (
-        <section className="mt-8 grid max-w-[1120px] gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <BookAnswerCard
-            answer={result.answer}
-            englishTranslation={result.english_translation}
-          />
-          <BookReferenceCard
-            bookTitle={source?.book_title?.trim() || BOOK_TITLE}
-            author={source?.author?.trim() || BOOK_AUTHOR}
-            fields={[{
-              label: t("Heading", "عنوان"),
-              value: source?.heading?.trim() || t("Heading not provided", "عنوان دستیاب نہیں"),
-            }]}
-            trace={traceDetails(source)}
-            snippet={source?.snippet}
-          />
+        <section className="mt-8 max-w-[800px] space-y-8">
+          {result.original && (
+            <section aria-label={t("Original Fatwa answer", "اصل فتویٰ کا جواب")} className="space-y-4">
+              <h2 className={`text-2xl text-gold ${lang === "ur" ? "font-urdu" : ""}`}>{t("Original Fatwa", "اصل فتویٰ")}</h2>
+              {result.original.confidence === "grounded" ? (
+                <AnswerCard
+                  answer={result.original.answer}
+                  englishTranslation={result.original.englishTranslation}
+                  citations={result.original.citations}
+                  activeCitation={activeCitation}
+                  onActivate={setActiveCitation}
+                />
+              ) : (
+                <NeedsReviewState
+                  reason={result.original.citations.length ? "weak-match" : "no-sources"}
+                  sourceCount={result.original.citations.length}
+                />
+              )}
+              {result.original.citations.length > 0 && (
+                <aside aria-label={t("Original Fatwa references", "اصل فتویٰ کے مآخذ")} className="space-y-4">
+                  <VerificationBadge confidence={result.original.confidence} sourceCount={result.original.citations.length} />
+                  {result.original.citations.map((citation) => (
+                    <SourceCard
+                      key={citation.n}
+                      citation={citation}
+                      active={activeCitation === citation.n}
+                      onActivate={setActiveCitation}
+                      showExcerpt={false}
+                      showMatch={false}
+                    />
+                  ))}
+                </aside>
+              )}
+            </section>
+          )}
+          {result.bahishtiZewar && (
+            <section aria-label={t("Bahishti Zewar answer and reference", "بہشتی زیور کا جواب اور حوالہ")}>
+              <BookCollectionAnswer collection="bahishti-zewar" result={result.bahishtiZewar} />
+            </section>
+          )}
         </section>
       )}
     </main>

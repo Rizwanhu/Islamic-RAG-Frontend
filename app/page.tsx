@@ -8,11 +8,14 @@ import type { AskResult, HistoryEntry } from "@/lib/types";
 import { useLang } from "@/lib/lang";
 import { QueryInput, type QuestionCategory } from "@/components/QueryInput";
 import { AnswerCard } from "@/components/AnswerCard";
+import { BookCollectionAnswer, type BookCollection } from "@/components/BookCollectionAnswer";
 import { SourceCard } from "@/components/SourceCard";
 import { NeedsReviewState } from "@/components/NeedsReviewState";
 import { VerificationBadge } from "@/components/VerificationBadge";
 import { PipelineDiagram } from "@/components/PipelineDiagram";
 import { SunnahAnswerCard } from "@/components/SunnahAnswerCard";
+import { askBook } from "@/lib/book-api";
+import type { BookAnswer } from "@/lib/types";
 
 const sunnahResponseSchema = z.object({
   answer: z.string().nullable().optional(),
@@ -38,6 +41,7 @@ type ConversationTurn = {
   status: "loading" | "complete";
   fatwa: AskResult | null;
   sunnah: SunnahResponse | null;
+  bookAnswers: Array<{ collection: BookCollection; result: BookAnswer }>;
   errors: string[];
 };
 
@@ -153,19 +157,34 @@ export default function Home() {
       status: "loading",
       fatwa: null,
       sunnah: null,
+      bookAnswers: [],
       errors: [],
     }]);
     setQuery("");
     setHistoryError("");
     setBusy(true);
     try {
-      const [fatwaOutcome, sunnahOutcome] = await Promise.all([
-        settle(submittedCategory !== "sunnah" ? askQuestion(submittedQuery, lang) : null),
-        settle(submittedCategory !== "fatwa" ? askSunnah(submittedQuery, lang) : null),
+      const [fatwaOutcome, sunnahOutcome, bahishtiOutcome, tasawwufOutcome] = await Promise.all([
+        settle(submittedCategory === "all" || submittedCategory === "fatwa" ? askQuestion(submittedQuery, lang) : null),
+        settle(submittedCategory === "all" || submittedCategory === "sunnah" ? askSunnah(submittedQuery, lang) : null),
+        settle(submittedCategory === "all" || submittedCategory === "bahishti-zewar"
+          ? askBook("bahishti-zewar", submittedQuery)
+          : null),
+        settle(submittedCategory === "all" || submittedCategory === "tasawwuf"
+          ? askBook("tasawaff", submittedQuery)
+          : null),
       ]);
 
       const fatwa = fatwaOutcome?.status === "fulfilled" ? fatwaOutcome.value : null;
       const sunnah = sunnahOutcome?.status === "fulfilled" ? sunnahOutcome.value : null;
+      const bookAnswers: ConversationTurn["bookAnswers"] = [
+        bahishtiOutcome?.status === "fulfilled"
+          ? { collection: "bahishti-zewar", result: bahishtiOutcome.value }
+          : null,
+        tasawwufOutcome?.status === "fulfilled"
+          ? { collection: "tasawwuf", result: tasawwufOutcome.value }
+          : null,
+      ].filter((answer): answer is { collection: BookCollection; result: BookAnswer } => answer !== null);
       const requestErrors = [
         fatwaOutcome?.status === "rejected"
           ? fatwaOutcome.reason instanceof Error
@@ -177,10 +196,20 @@ export default function Home() {
             ? t(`Sunnah: ${sunnahOutcome.reason.message}`, `سنت: ${sunnahOutcome.reason.message}`)
             : t("The Sunnah service could not be reached.", "سنتوں کی خدمت سے رابطہ نہیں ہو سکا۔")
           : null,
+        bahishtiOutcome?.status === "rejected"
+          ? bahishtiOutcome.reason instanceof Error
+            ? t(`Bahishti Zewar: ${bahishtiOutcome.reason.message}`, `بہشتی زیور: ${bahishtiOutcome.reason.message}`)
+            : t("The Bahishti Zewar service could not be reached.", "بہشتی زیور کی خدمت سے رابطہ نہیں ہو سکا۔")
+          : null,
+        tasawwufOutcome?.status === "rejected"
+          ? tasawwufOutcome.reason instanceof Error
+            ? t(`Tasawwuf: ${tasawwufOutcome.reason.message}`, `تصوف: ${tasawwufOutcome.reason.message}`)
+            : t("The Tasawwuf service could not be reached.", "تصوف کی خدمت سے رابطہ نہیں ہو سکا۔")
+          : null,
       ].filter((message): message is string => message !== null);
 
       setTurns((previous) => previous.map((turn) => turn.id === turnId
-        ? { ...turn, status: "complete", fatwa, sunnah, errors: requestErrors }
+        ? { ...turn, status: "complete", fatwa, sunnah, bookAnswers, errors: requestErrors }
         : turn,
       ));
 
@@ -201,7 +230,11 @@ export default function Home() {
   }
 
   async function copyTurn(turn: ConversationTurn) {
-    const answer = [turn.fatwa?.answer, turn.sunnah?.answer]
+    const answer = [
+      turn.fatwa?.answer,
+      turn.sunnah?.answer,
+      ...turn.bookAnswers.map(({ result }) => result.answer),
+    ]
       .filter((text): text is string => Boolean(text))
       .join("\n\n");
     try {
@@ -233,7 +266,7 @@ export default function Home() {
           <section className="max-w-[760px]">
             <p className="text-[12px] uppercase tracking-[.18em] text-gold">Sanad · {t("Evidence before certainty", "یقین سے پہلے دلیل")}</p>
             <h1 dir={locale.dir} className="mt-4 font-display text-5xl leading-[1.05] text-text sm:text-7xl">{t("Ask. Retrieve. Verify.", "پوچھیے، تلاش کیجیے، تصدیق کیجیے۔")}</h1>
-            <p className="mt-6 max-w-[58ch] text-[16px] leading-7 text-text-muted">{t("Ask about Sunnah or fiqh and get answers grounded in the relevant sources, with passages visible for inspection.", "سنت یا فقہ کے بارے میں سوال پوچھیے اور متعلقہ مستند ماخذ کے ساتھ جواب حاصل کیجیے۔")}</p>
+            <p className="mt-6 max-w-[58ch] text-[16px] leading-7 text-text-muted">{t("Ask about fiqh, Sunnah, Bahishti Zewar, or Tasawwuf and choose which sources to search.", "فقہ، سنت، بہشتی زیور یا تصوف کے بارے میں پوچھیے اور منتخب ماخذ میں تلاش کریں۔")}</p>
           </section>
           <section aria-label={t("Choose a collection", "مجموعہ منتخب کریں")} className="mt-10 grid max-w-[760px] gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Link href="/fatwas" className="panel block p-5 transition-colors hover:border-gold/40">
@@ -289,7 +322,7 @@ export default function Home() {
 
             <section aria-label={t("Conversation", "گفتگو")} className="space-y-8">
               {turns.map((turn) => {
-                const sunnahAnswer = turn.sunnah?.answer;
+                const hasAnswers = Boolean(turn.fatwa || turn.sunnah || turn.bookAnswers.length > 0);
                 const pinned = pinnedTurns.includes(turn.id);
                 const highlighted = highlightedTurns.includes(turn.id);
 
@@ -305,9 +338,17 @@ export default function Home() {
                       <section className={`min-w-0 rounded-2xl border p-4 transition-colors sm:p-5 ${highlighted ? "border-gold/55 bg-gold/[0.04]" : "border-line bg-surface/60"}`}>
                         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                           <span className={`text-[12px] text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}>
-                            {turn.category === "all" ? t("Fatwa + Sunnah", "فتویٰ + سنت") : turn.category === "fatwa" ? t("Fatwa", "فتویٰ") : t("Sunnah", "سنت")}
+                            {turn.category === "all"
+                              ? t("All sources", "تمام مآخذ")
+                              : turn.category === "fatwa"
+                                ? t("Original Fatwa", "اصل فتویٰ")
+                                : turn.category === "bahishti-zewar"
+                                  ? t("Bahishti Zewar", "بہشتی زیور")
+                                  : turn.category === "sunnah"
+                                    ? t("Sunnah", "سنت")
+                                    : t("Tasawwuf", "تصوف")}
                           </span>
-                          {turn.status === "complete" && (turn.fatwa || turn.sunnah) && (
+                          {turn.status === "complete" && hasAnswers && (
                             <div className="flex flex-wrap gap-2">
                               <button
                                 type="button"
@@ -414,8 +455,8 @@ export default function Home() {
                                 </h4>
                                 {turn.sunnah.sources.map((source, index) => {
                                   const sectionTitle = getSectionTitle(source.section);
-                                  const duplicate = sunnahAnswer !== undefined
-                                    && isPassageAlreadyInAnswer(sunnahAnswer, source.snippet);
+                                  const duplicate = turn.sunnah !== null
+                                    && isPassageAlreadyInAnswer(turn.sunnah.answer, source.snippet);
                                   if (duplicate && !sectionTitle) return null;
                                   return (
                                     <article key={`${source.section ?? "source"}-${index}`} className="rounded-[var(--radius-source)] border border-line bg-surface p-4">
@@ -432,6 +473,20 @@ export default function Home() {
                             )}
                           </section>
                         )}
+                        {turn.bookAnswers.map(({ collection, result }) => (
+                          <section
+                            key={collection}
+                            aria-label={collection === "bahishti-zewar"
+                              ? t("Bahishti Zewar answer and reference", "بہشتی زیور کا جواب اور حوالہ")
+                              : t("Tasawwuf answer and reference", "تصوف کا جواب اور حوالہ")}
+                            className="mt-5"
+                          >
+                            <h3 className={`mb-3 text-[16px] text-gold ${lang === "ur" ? "font-urdu" : ""}`}>
+                              {collection === "bahishti-zewar" ? t("Bahishti Zewar", "بہشتی زیور") : t("Tasawwuf", "تصوف")}
+                            </h3>
+                            <BookCollectionAnswer collection={collection} result={result} />
+                          </section>
+                        ))}
                       </section>
                     </div>
                   </article>
@@ -475,13 +530,23 @@ export default function Home() {
                     value={category}
                     onChange={(event) => {
                       const selected = event.currentTarget.value;
-                      if (selected === "all" || selected === "fatwa" || selected === "sunnah") setCategory(selected);
+                      if (
+                        selected === "all"
+                        || selected === "fatwa"
+                        || selected === "bahishti-zewar"
+                        || selected === "sunnah"
+                        || selected === "tasawwuf"
+                      ) {
+                        setCategory(selected);
+                      }
                     }}
                     className="recessed max-w-[180px] rounded-[var(--radius-chip)] px-3 py-2 text-[12px] text-text outline-none"
                   >
-                    <option value="all">{t("Fatwa + Sunnah", "فتویٰ + سنت")}</option>
-                    <option value="fatwa">{t("Fatwa", "فتویٰ")}</option>
+                    <option value="all">{t("All sources", "تمام مآخذ")}</option>
+                    <option value="fatwa">{t("Original Fatwa", "اصل فتویٰ")}</option>
+                    <option value="bahishti-zewar">{t("Bahishti Zewar", "بہشتی زیور")}</option>
                     <option value="sunnah">{t("Sunnah", "سنت")}</option>
+                    <option value="tasawwuf">{t("Tasawwuf", "تصوف")}</option>
                   </select>
                   <span className="hidden text-[11px] text-text-dim sm:inline">
                     {t("Enter to send · Shift+Enter for a new line", "بھیجنے کے لیے Enter · نئی سطر کے لیے Shift+Enter")}
@@ -513,7 +578,7 @@ export default function Home() {
                       <a href={`#turn-${turn.id}`} className="min-w-0 text-[13px] text-text-muted hover:text-text">
                         <span className="block truncate">{turn.query}</span>
                         <span className="mt-1 block truncate text-text-dim">
-                          {[turn.fatwa?.answer, turn.sunnah?.answer].filter(Boolean).join(" · ")}
+                          {[turn.fatwa?.answer, turn.sunnah?.answer, ...turn.bookAnswers.map(({ result }) => result.answer)].filter(Boolean).join(" · ")}
                         </span>
                       </a>
                       <button

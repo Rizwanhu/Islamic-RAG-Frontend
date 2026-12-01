@@ -51,3 +51,7 @@ button, a { font: inherit; }
 .cite-active { border-color: color-mix(in srgb, var(--gold) 65%, var(--line)); background: var(--surface-2); }
 .font-display { font-family: Georgia, serif; }
 .font-urdu { font-family: "Noto Nastaliq Urdu", "Noto Sans Arabic", serif; }
+.scrollbar-hidden { scrollbar-width: none; -ms-overflow-style: none; }
+.scrollbar-hidden::-webkit-scrollbar { display: none; }
+html.chat-active { overflow: hidden; scrollbar-width: none; }
+html.chat-active::-webkit-scrollbar { display: none; }

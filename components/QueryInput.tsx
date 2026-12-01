@@ -15,7 +15,7 @@ const EXAMPLES: Record<"en" | "ur", string[]> = {
   ],
 };
 
-export type QuestionCategory = "all" | "sunnah" | "fatwa";
+export type QuestionCategory = "all" | "fatwa" | "bahishti-zewar" | "sunnah" | "tasawwuf";
 
 export function QueryInput({
   value,
@@ -59,15 +59,23 @@ export function QueryInput({
           value={category}
           onChange={(e) => {
             const selected = e.currentTarget.value;
-            if (selected === "all" || selected === "sunnah" || selected === "fatwa") {
+            if (
+              selected === "all"
+              || selected === "fatwa"
+              || selected === "bahishti-zewar"
+              || selected === "sunnah"
+              || selected === "tasawwuf"
+            ) {
               onCategoryChange(selected);
             }
           }}
           className="recessed px-3 py-2 text-[13px] text-text outline-none focus:border-gold/60"
         >
-          <option value="all">{t("All sources (default)", "تمام مآخذ (طے شدہ)")}</option>
+          <option value="all">{t("All sources", "تمام مآخذ")}</option>
+          <option value="fatwa">{t("Original Fatwa", "اصل فتویٰ")}</option>
+          <option value="bahishti-zewar">{t("Bahishti Zewar", "بہشتی زیور")}</option>
           <option value="sunnah">{t("Sunnah", "سنت")}</option>
-          <option value="fatwa">{t("Fatwa", "فتویٰ")}</option>
+          <option value="tasawwuf">{t("Tasawwuf", "تصوف")}</option>
         </select>
       </div>
 
@@ -86,8 +94,8 @@ export function QueryInput({
           }
         }}
         placeholder={t(
-          "Ask anything about Sunnah or fiqh.",
-          "سنت یا فقہ کے بارے میں کوئی بھی سوال پوچھیے۔",
+          "Ask about any selected source.",
+          "منتخب ماخذ کے بارے میں سوال پوچھیے۔",
         )}
         className={[
           "recessed mt-4 w-full resize-y p-4 text-text outline-none",

@@ -15,7 +15,7 @@ const EXAMPLES: Record<"en" | "ur", string[]> = {
   ],
 };
 
-export type QuestionCategory = "all" | "fatwa" | "bahishti-zewar" | "sunnah" | "tasawwuf";
+export type QuestionCategory = "all" | "fatwa" | "bahishti-zewar" | "sunnah" | "tasawwuf" | "tazkia";
 
 export function QueryInput({
   value,
@@ -65,6 +65,7 @@ export function QueryInput({
               || selected === "bahishti-zewar"
               || selected === "sunnah"
               || selected === "tasawwuf"
+              || selected === "tazkia"
             ) {
               onCategoryChange(selected);
             }
@@ -76,6 +77,7 @@ export function QueryInput({
           <option value="bahishti-zewar">{t("Bahishti Zewar", "بہشتی زیور")}</option>
           <option value="sunnah">{t("Sunnah", "سنت")}</option>
           <option value="tasawwuf">{t("Tasawwuf", "تصوف")}</option>
+          <option value="tazkia">{t("Tazkia", "تزکیہ")}</option>
         </select>
       </div>
 

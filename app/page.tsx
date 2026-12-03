@@ -16,6 +16,8 @@ import { PipelineDiagram } from "@/components/PipelineDiagram";
 import { SunnahAnswerCard } from "@/components/SunnahAnswerCard";
 import { askBook } from "@/lib/book-api";
 import type { BookAnswer } from "@/lib/types";
+import { askTazkia, type TazkiaResponse } from "@/lib/tazkia-api";
+import { TazkiaAnswer } from "@/components/TazkiaAnswer";
 
 const sunnahResponseSchema = z.object({
   answer: z.string().nullable().optional(),
@@ -41,6 +43,7 @@ type ConversationTurn = {
   status: "loading" | "complete";
   fatwa: AskResult | null;
   sunnah: SunnahResponse | null;
+  tazkia: TazkiaResponse | null;
   bookAnswers: Array<{ collection: BookCollection; result: BookAnswer }>;
   errors: string[];
 };
@@ -157,6 +160,7 @@ export default function Home() {
       status: "loading",
       fatwa: null,
       sunnah: null,
+      tazkia: null,
       bookAnswers: [],
       errors: [],
     }]);
@@ -164,7 +168,7 @@ export default function Home() {
     setHistoryError("");
     setBusy(true);
     try {
-      const [fatwaOutcome, sunnahOutcome, bahishtiOutcome, tasawwufOutcome] = await Promise.all([
+      const [fatwaOutcome, sunnahOutcome, bahishtiOutcome, tasawwufOutcome, tazkiaOutcome] = await Promise.all([
         settle(submittedCategory === "all" || submittedCategory === "fatwa" ? askQuestion(submittedQuery, lang) : null),
         settle(submittedCategory === "all" || submittedCategory === "sunnah" ? askSunnah(submittedQuery, lang) : null),
         settle(submittedCategory === "all" || submittedCategory === "bahishti-zewar"
@@ -173,10 +177,14 @@ export default function Home() {
         settle(submittedCategory === "all" || submittedCategory === "tasawwuf"
           ? askBook("tasawaff", submittedQuery)
           : null),
+        settle(submittedCategory === "all" || submittedCategory === "tazkia"
+          ? askTazkia(submittedQuery)
+          : null),
       ]);
 
       const fatwa = fatwaOutcome?.status === "fulfilled" ? fatwaOutcome.value : null;
       const sunnah = sunnahOutcome?.status === "fulfilled" ? sunnahOutcome.value : null;
+      const tazkia = tazkiaOutcome?.status === "fulfilled" ? tazkiaOutcome.value : null;
       const bookAnswers: ConversationTurn["bookAnswers"] = [
         bahishtiOutcome?.status === "fulfilled"
           ? { collection: "bahishti-zewar", result: bahishtiOutcome.value }
@@ -206,10 +214,15 @@ export default function Home() {
             ? t(`Tasawwuf: ${tasawwufOutcome.reason.message}`, `تصوف: ${tasawwufOutcome.reason.message}`)
             : t("The Tasawwuf service could not be reached.", "تصوف کی خدمت سے رابطہ نہیں ہو سکا۔")
           : null,
+        tazkiaOutcome?.status === "rejected"
+          ? tazkiaOutcome.reason instanceof Error
+            ? t(`Tazkia: ${tazkiaOutcome.reason.message}`, `تزکیہ: ${tazkiaOutcome.reason.message}`)
+            : t("The Tazkia service could not be reached.", "تزکیہ کی خدمت سے رابطہ نہیں ہو سکا۔")
+          : null,
       ].filter((message): message is string => message !== null);
 
       setTurns((previous) => previous.map((turn) => turn.id === turnId
-        ? { ...turn, status: "complete", fatwa, sunnah, bookAnswers, errors: requestErrors }
+        ? { ...turn, status: "complete", fatwa, sunnah, tazkia, bookAnswers, errors: requestErrors }
         : turn,
       ));
 
@@ -233,6 +246,7 @@ export default function Home() {
     const answer = [
       turn.fatwa?.answer,
       turn.sunnah?.answer,
+      turn.tazkia?.answer,
       ...turn.bookAnswers.map(({ result }) => result.answer),
     ]
       .filter((text): text is string => Boolean(text))
@@ -266,9 +280,9 @@ export default function Home() {
           <section className="max-w-[760px]">
             <p className="text-[12px] uppercase tracking-[.18em] text-gold">Sanad · {t("Evidence before certainty", "یقین سے پہلے دلیل")}</p>
             <h1 dir={locale.dir} className="mt-4 font-display text-5xl leading-[1.05] text-text sm:text-7xl">{t("Ask. Retrieve. Verify.", "پوچھیے، تلاش کیجیے، تصدیق کیجیے۔")}</h1>
-            <p className="mt-6 max-w-[58ch] text-[16px] leading-7 text-text-muted">{t("Ask about fiqh, Sunnah, Bahishti Zewar, or Tasawwuf and choose which sources to search.", "فقہ، سنت، بہشتی زیور یا تصوف کے بارے میں پوچھیے اور منتخب ماخذ میں تلاش کریں۔")}</p>
+            <p className="mt-6 max-w-[58ch] text-[16px] leading-7 text-text-muted">{t("Ask about fiqh, Sunnah, Bahishti Zewar, Tasawwuf, or Tazkia and choose which sources to search.", "فقہ، سنت، بہشتی زیور، تصوف یا تزکیہ کے بارے میں پوچھیے اور منتخب ماخذ میں تلاش کریں۔")}</p>
           </section>
-          <section aria-label={t("Choose a collection", "مجموعہ منتخب کریں")} className="mt-10 grid max-w-[760px] gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <section aria-label={t("Choose a collection", "مجموعہ منتخب کریں")} className="mt-10 grid max-w-[980px] gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Link href="/fatwas" className="panel block p-5 transition-colors hover:border-gold/40">
               <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Fatwa", "فتویٰ")}</h2>
               <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
@@ -285,6 +299,12 @@ export default function Home() {
               <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Tasawwuf", "تصوف")}</h2>
               <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
                 {t("Search guidance from Rah-e-Sulook ke Adaab aur Huqooq-e-Sheikh.", "راہِ سلوک کے آداب اور حقوقِ شیخ سے رہنمائی حاصل کریں۔")}
+              </p>
+            </Link>
+            <Link href="/tazkia" className="panel block p-5 transition-colors hover:border-gold/40">
+              <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Tazkia", "تزکیہ")}</h2>
+              <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+                {t("Explore answers on purification of the heart and spiritual development.", "تزکیۂ قلب اور روحانی تربیت سے متعلق جوابات تلاش کریں۔")}
               </p>
             </Link>
           </section>
@@ -322,7 +342,7 @@ export default function Home() {
 
             <section aria-label={t("Conversation", "گفتگو")} className="space-y-8">
               {turns.map((turn) => {
-                const hasAnswers = Boolean(turn.fatwa || turn.sunnah || turn.bookAnswers.length > 0);
+                const hasAnswers = Boolean(turn.fatwa || turn.sunnah || turn.tazkia || turn.bookAnswers.length > 0);
                 const pinned = pinnedTurns.includes(turn.id);
                 const highlighted = highlightedTurns.includes(turn.id);
 
@@ -346,7 +366,9 @@ export default function Home() {
                                   ? t("Bahishti Zewar", "بہشتی زیور")
                                   : turn.category === "sunnah"
                                     ? t("Sunnah", "سنت")
-                                    : t("Tasawwuf", "تصوف")}
+                                    : turn.category === "tasawwuf"
+                                      ? t("Tasawwuf", "تصوف")
+                                      : t("Tazkia", "تزکیہ")}
                           </span>
                           {turn.status === "complete" && hasAnswers && (
                             <div className="flex flex-wrap gap-2">
@@ -473,6 +495,14 @@ export default function Home() {
                             )}
                           </section>
                         )}
+                        {turn.tazkia && (
+                          <section aria-labelledby={`tazkia-answer-heading-${turn.id}`} className="mt-5 space-y-3">
+                            <h3 id={`tazkia-answer-heading-${turn.id}`} className={`text-[16px] text-gold ${lang === "ur" ? "font-urdu" : ""}`}>
+                              {t("Tazkia answer", "تزکیہ کا جواب")}
+                            </h3>
+                            <TazkiaAnswer result={turn.tazkia} lang={lang} />
+                          </section>
+                        )}
                         {turn.bookAnswers.map(({ collection, result }) => (
                           <section
                             key={collection}
@@ -536,6 +566,7 @@ export default function Home() {
                         || selected === "bahishti-zewar"
                         || selected === "sunnah"
                         || selected === "tasawwuf"
+                        || selected === "tazkia"
                       ) {
                         setCategory(selected);
                       }
@@ -547,6 +578,7 @@ export default function Home() {
                     <option value="bahishti-zewar">{t("Bahishti Zewar", "بہشتی زیور")}</option>
                     <option value="sunnah">{t("Sunnah", "سنت")}</option>
                     <option value="tasawwuf">{t("Tasawwuf", "تصوف")}</option>
+                    <option value="tazkia">{t("Tazkia", "تزکیہ")}</option>
                   </select>
                   <span className="hidden text-[11px] text-text-dim sm:inline">
                     {t("Enter to send · Shift+Enter for a new line", "بھیجنے کے لیے Enter · نئی سطر کے لیے Shift+Enter")}
@@ -578,7 +610,7 @@ export default function Home() {
                       <a href={`#turn-${turn.id}`} className="min-w-0 text-[13px] text-text-muted hover:text-text">
                         <span className="block truncate">{turn.query}</span>
                         <span className="mt-1 block truncate text-text-dim">
-                          {[turn.fatwa?.answer, turn.sunnah?.answer, ...turn.bookAnswers.map(({ result }) => result.answer)].filter(Boolean).join(" · ")}
+                          {[turn.fatwa?.answer, turn.sunnah?.answer, turn.tazkia?.answer, ...turn.bookAnswers.map(({ result }) => result.answer)].filter(Boolean).join(" · ")}
                         </span>
                       </a>
                       <button

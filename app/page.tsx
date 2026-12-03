@@ -18,6 +18,9 @@ import { askBook } from "@/lib/book-api";
 import type { BookAnswer } from "@/lib/types";
 import { askTazkia, type TazkiaResponse } from "@/lib/tazkia-api";
 import { TazkiaAnswer } from "@/components/TazkiaAnswer";
+import { AllSourcesAnswer } from "@/components/all-sources/AllSourcesAnswer";
+import { prepareSynthesisSources } from "@/lib/all-sources/prepare-sources";
+import { synthesizeAllSources } from "@/lib/all-sources/client";
 
 const sunnahResponseSchema = z.object({
   answer: z.string().nullable().optional(),
@@ -45,6 +48,7 @@ type ConversationTurn = {
   sunnah: SunnahResponse | null;
   tazkia: TazkiaResponse | null;
   bookAnswers: Array<{ collection: BookCollection; result: BookAnswer }>;
+  synthesis: string | null;
   errors: string[];
 };
 
@@ -162,6 +166,7 @@ export default function Home() {
       sunnah: null,
       tazkia: null,
       bookAnswers: [],
+      synthesis: null,
       errors: [],
     }]);
     setQuery("");
@@ -193,6 +198,27 @@ export default function Home() {
           ? { collection: "tasawwuf", result: tasawwufOutcome.value }
           : null,
       ].filter((answer): answer is { collection: BookCollection; result: BookAnswer } => answer !== null);
+      let synthesis: string | null = null;
+      let synthesisError: string | null = null;
+      if (submittedCategory === "all") {
+        try {
+          synthesis = await synthesizeAllSources({
+            query: submittedQuery,
+            lang,
+            sources: prepareSynthesisSources({
+              fatwa: fatwaOutcome,
+              sunnah: sunnahOutcome,
+              bahishtiZewar: bahishtiOutcome,
+              tasawwuf: tasawwufOutcome,
+              tazkia: tazkiaOutcome,
+            }),
+          });
+        } catch (cause) {
+          synthesisError = cause instanceof Error
+            ? t(`Answer synthesis: ${cause.message}`, `جواب کی تیاری: ${cause.message}`)
+            : t("The answer could not be synthesized.", "جواب مرتب نہیں ہو سکا۔");
+        }
+      }
       const requestErrors = [
         fatwaOutcome?.status === "rejected"
           ? fatwaOutcome.reason instanceof Error
@@ -219,10 +245,11 @@ export default function Home() {
             ? t(`Tazkia: ${tazkiaOutcome.reason.message}`, `تزکیہ: ${tazkiaOutcome.reason.message}`)
             : t("The Tazkia service could not be reached.", "تزکیہ کی خدمت سے رابطہ نہیں ہو سکا۔")
           : null,
+        synthesisError,
       ].filter((message): message is string => message !== null);
 
       setTurns((previous) => previous.map((turn) => turn.id === turnId
-        ? { ...turn, status: "complete", fatwa, sunnah, tazkia, bookAnswers, errors: requestErrors }
+        ? { ...turn, status: "complete", fatwa, sunnah, tazkia, bookAnswers, synthesis, errors: requestErrors }
         : turn,
       ));
 
@@ -244,6 +271,7 @@ export default function Home() {
 
   async function copyTurn(turn: ConversationTurn) {
     const answer = [
+      turn.synthesis,
       turn.fatwa?.answer,
       turn.sunnah?.answer,
       turn.tazkia?.answer,
@@ -348,7 +376,7 @@ export default function Home() {
 
             <section aria-label={t("Conversation", "گفتگو")} className="space-y-8">
               {turns.map((turn) => {
-                const hasAnswers = Boolean(turn.fatwa || turn.sunnah || turn.tazkia || turn.bookAnswers.length > 0);
+                const hasAnswers = Boolean(turn.synthesis || turn.fatwa || turn.sunnah || turn.tazkia || turn.bookAnswers.length > 0);
                 const pinned = pinnedTurns.includes(turn.id);
                 const highlighted = highlightedTurns.includes(turn.id);
 
@@ -419,15 +447,30 @@ export default function Home() {
                           <div aria-live="polite" className="rounded-xl border border-line bg-ink-2 p-4">
                             <PipelineDiagram activeKey="verify" compact />
                             <p className={`mt-4 text-center text-[13px] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
-                              {t("Searching the selected sources…", "منتخب مآخذ میں تلاش جاری ہے…")}
+                              {turn.category === "all"
+                                ? t("Searching all datasets and preparing a concise answer…", "تمام ڈیٹاسیٹس میں تلاش اور مختصر جواب کی تیاری جاری ہے…")
+                                : t("Searching the selected sources…", "منتخب مآخذ میں تلاش جاری ہے…")}
                             </p>
                           </div>
                         )}
+                        {turn.synthesis && <AllSourcesAnswer answer={turn.synthesis} />}
                         {turn.errors.map((error) => (
                           <p key={error} role="alert" className="mb-3 rounded-[var(--radius-chip)] border border-red-400/40 bg-red-950/30 p-3 text-[13px] text-red-200">
                             {error}
                           </p>
                         ))}
+                        <details
+                          open={turn.category !== "all" || (turn.status === "complete" && !turn.synthesis)}
+                          className="mt-4"
+                        >
+                          {turn.category === "all" && (
+                            <summary className={`cursor-pointer rounded-[var(--radius-chip)] border border-line bg-ink-2 px-4 py-3 text-[14px] text-text-muted transition-colors hover:border-gold/40 hover:text-text ${lang === "ur" ? "font-urdu" : ""}`}>
+                              {turn.status === "complete" && !turn.synthesis
+                                ? t("Individual source results", "ہر ماخذ کے الگ جوابات")
+                                : t("Show individual source results", "ہر ماخذ کا الگ جواب دیکھیں")}
+                            </summary>
+                          )}
+                          <div className={turn.category === "all" ? "pt-2" : ""}>
                         {turn.fatwa && (
                           <section aria-labelledby={`fatwa-answer-heading-${turn.id}`} className="mt-4 space-y-3">
                             <h3 id={`fatwa-answer-heading-${turn.id}`} className={`text-[16px] text-gold ${lang === "ur" ? "font-urdu" : ""}`}>
@@ -523,6 +566,8 @@ export default function Home() {
                             <BookCollectionAnswer collection={collection} result={result} />
                           </section>
                         ))}
+                          </div>
+                        </details>
                       </section>
                     </div>
                   </article>

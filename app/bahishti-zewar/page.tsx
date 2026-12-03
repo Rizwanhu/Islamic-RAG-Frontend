@@ -1,0 +1,131 @@
+"use client";
+
+import { useState } from "react";
+import { BookCollectionAnswer } from "@/components/BookCollectionAnswer";
+import { PipelineDiagram } from "@/components/PipelineDiagram";
+import { askBook } from "@/lib/book-api";
+import { useLang } from "@/lib/lang";
+import type { BookAnswer } from "@/lib/types";
+
+const SUGGESTIONS = {
+  en: [
+    "What are the duties of a husband and wife?",
+    "How should Muslims conduct themselves at home?",
+    "What are the etiquettes of eating and drinking?",
+  ],
+  ur: [
+    "شوہر اور بیوی کے فرائض کیا ہیں؟",
+    "مسلمان گھر میں کیسے رہیں؟",
+    "کھانے پینے کے آداب کیا ہیں؟",
+  ],
+};
+
+export default function BahishtiZewarPage() {
+  const { lang, locale, t } = useLang();
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState<BookAnswer | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit() {
+    const submittedQuery = query.trim();
+    if (!submittedQuery || busy) return;
+
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      setResult(await askBook("bahishti-zewar", submittedQuery));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t(
+        "The Bahishti Zewar service could not be reached.",
+        "بہشتی زیور کی خدمت سے رابطہ نہیں ہو سکا۔",
+      ));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const bookTitle = lang === "ur" ? "بہشتی زیور" : "Bahishti Zewar";
+
+  return (
+    <main className="mx-auto w-full max-w-[1120px] px-5 py-14 sm:py-20" dir={locale.dir} lang={locale.code}>
+      <section className="max-w-[800px]">
+        <p className="text-[12px] uppercase tracking-[.18em] text-gold">Sanad · {t("Bahishti Zewar", "بہشتی زیور")}</p>
+        <h1 className={`mt-4 text-4xl leading-[1.4] text-text sm:text-6xl ${lang === "ur" ? "font-urdu" : "font-display"}`}>
+          {bookTitle}
+        </h1>
+        <p className={`mt-5 max-w-[60ch] text-[17px] leading-[2.2] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+          {t(
+            "Ask questions about Islamic practice, family life, etiquette, and worship.",
+            "عبادت، خانہ داری، اخلاق اور اسلامی زندگی کے بارے میں سوال پوچھیے۔",
+          )}
+        </p>
+      </section>
+
+      <form
+        className="panel mt-10 max-w-[800px] p-5 sm:p-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <label htmlFor="bahishti-zewar-query" className={`text-[15px] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+          {t("Your question", "آپ کا سوال")}
+        </label>
+        <textarea
+          id="bahishti-zewar-query"
+          dir={locale.dir}
+          lang={locale.code}
+          rows={3}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t("Ask a question about Bahishti Zewar.", "بہشتی زیور کے بارے میں سوال پوچھیے۔")}
+          className={`recessed mt-4 w-full resize-y p-4 text-[16px] leading-[2.2] text-text outline-none ${lang === "ur" ? "font-urdu" : ""}`}
+        />
+        <div className="mt-4 flex flex-wrap gap-2">
+          {SUGGESTIONS[lang].map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => setQuery(suggestion)}
+              className={`rounded-[var(--radius-chip)] border border-line bg-ink-2 px-3 py-2 text-start text-text-muted transition-colors hover:border-gold/40 hover:text-text ${lang === "ur" ? "font-urdu text-[13px] leading-[2]" : "text-[13px]"}`}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="submit"
+            disabled={!query.trim() || busy}
+            className={`rounded-[var(--radius-chip)] bg-gold px-5 py-2.5 text-[15px] text-ink transition-colors hover:bg-[color-mix(in_oklab,var(--gold)_88%,white)] disabled:cursor-not-allowed disabled:bg-line disabled:text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}
+          >
+            {busy ? t("Searching…", "تلاش جاری ہے…") : t("Ask question", "سوال پوچھیں")}
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <p role="alert" className={`mt-5 max-w-[800px] rounded-[var(--radius-chip)] border border-red-400/40 bg-red-950/30 p-4 text-red-200 ${lang === "ur" ? "font-urdu" : ""}`}>
+          {error}
+        </p>
+      )}
+
+      {busy && (
+        <div className="panel mt-8 max-w-[800px] p-6">
+          <PipelineDiagram activeKey="verify" compact />
+          <p className={`mt-5 text-center text-sm text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+            {t("Searching Bahishti Zewar…", "بہشتی زیور میں تلاش جاری ہے…")}
+          </p>
+        </div>
+      )}
+
+      {result && (
+        <section className="mt-8 max-w-[800px]">
+          <BookCollectionAnswer collection="bahishti-zewar" result={result} />
+        </section>
+      )}
+    </main>
+  );
+}

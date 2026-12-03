@@ -282,7 +282,7 @@ export default function Home() {
             <h1 dir={locale.dir} className="mt-4 font-display text-5xl leading-[1.05] text-text sm:text-7xl">{t("Ask. Retrieve. Verify.", "پوچھیے، تلاش کیجیے، تصدیق کیجیے۔")}</h1>
             <p className="mt-6 max-w-[58ch] text-[16px] leading-7 text-text-muted">{t("Ask about fiqh, Sunnah, Bahishti Zewar, Tasawwuf, or Tazkia and choose which sources to search.", "فقہ، سنت، بہشتی زیور، تصوف یا تزکیہ کے بارے میں پوچھیے اور منتخب ماخذ میں تلاش کریں۔")}</p>
           </section>
-          <section aria-label={t("Choose a collection", "مجموعہ منتخب کریں")} className="mt-10 grid max-w-[980px] gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section aria-label={t("Choose a collection", "مجموعہ منتخب کریں")} className="mt-10 grid max-w-[1120px] gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Link href="/fatwas" className="panel block p-5 transition-colors hover:border-gold/40">
               <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Fatwa", "فتویٰ")}</h2>
               <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
@@ -293,6 +293,12 @@ export default function Home() {
               <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Sunnah", "سنتیں")}</h2>
               <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
                 {t("Explore answers and passages from Pyarey Nabi ki Pyari Sunnatein.", "پیارے نبی ﷺ کی پیاری سنتیں کتاب سے جوابات اور اقتباسات تلاش کریں۔")}
+              </p>
+            </Link>
+            <Link href="/bahishti-zewar" className="panel block p-5 transition-colors hover:border-gold/40">
+              <h2 className={`text-xl text-gold ${lang === "ur" ? "font-urdu" : "font-display"}`}>{t("Bahishti Zewar", "بہشتی زیور")}</h2>
+              <p className={`mt-2 text-sm leading-6 text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
+                {t("Search guidance from Maulana Ashraf Ali Thanwi's Bahishti Zewar.", "مولانا اشرف علی تھانوی کی بہشتی زیور سے رہنمائی تلاش کریں۔")}
               </p>
             </Link>
             <Link href="/tasawwuf" className="panel block p-5 transition-colors hover:border-gold/40">
@@ -507,8 +513,8 @@ export default function Home() {
                           <section
                             key={collection}
                             aria-label={collection === "bahishti-zewar"
-                              ? t("Bahishti Zewar answer and reference", "بہشتی زیور کا جواب اور حوالہ")
-                              : t("Tasawwuf answer and reference", "تصوف کا جواب اور حوالہ")}
+                              ? t("Bahishti Zewar answer", "بہشتی زیور کا جواب")
+                              : t("Tasawwuf answer", "تصوف کا جواب")}
                             className="mt-5"
                           >
                             <h3 className={`mb-3 text-[16px] text-gold ${lang === "ur" ? "font-urdu" : ""}`}>

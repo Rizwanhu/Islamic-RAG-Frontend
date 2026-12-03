@@ -42,6 +42,11 @@ export function Navbar() {
               </Link>
             </li>
             <li>
+              <Link href="/bahishti-zewar" className="link-quiet whitespace-nowrap">
+                {t("Bahishti Zewar", "بہشتی زیور")}
+              </Link>
+            </li>
+            <li>
               <Link href="/tasawwuf" className="link-quiet whitespace-nowrap">
                 {t("Tasawwuf", "تصوف")}
               </Link>

@@ -105,8 +105,8 @@ export default function FatwasPage() {
         </h1>
         <p className={`mt-5 max-w-[60ch] text-[17px] leading-[2.2] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
           {t(
-            "Search the original Fatwa collection, Bahishti Zewar, or both, and review their references alongside each answer.",
-            "اصل فتاویٰ، بہشتی زیور یا دونوں میں تلاش کریں اور ہر جواب کے ساتھ اس کا حوالہ دیکھیں۔",
+            "Search the original Fatwa collection, Bahishti Zewar, or both.",
+            "اصل فتاویٰ، بہشتی زیور یا دونوں میں تلاش کریں۔",
           )}
         </p>
       </section>
@@ -169,9 +169,6 @@ export default function FatwasPage() {
           ))}
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <p className={`text-[13px] text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}>
-            {t("References are shown for each selected source.", "منتخب ماخذ کا حوالہ ہر جواب کے ساتھ دکھایا جائے گا۔")}
-          </p>
           <button
             type="submit"
             disabled={!query.trim() || busy}
@@ -238,7 +235,7 @@ export default function FatwasPage() {
             </section>
           )}
           {result.bahishtiZewar && (
-            <section aria-label={t("Bahishti Zewar answer and reference", "بہشتی زیور کا جواب اور حوالہ")}>
+            <section aria-label={t("Bahishti Zewar answer", "بہشتی زیور کا جواب")}>
               <BookCollectionAnswer collection="bahishti-zewar" result={result.bahishtiZewar} />
             </section>
           )}

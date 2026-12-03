@@ -59,8 +59,8 @@ export default function TasawwufPage() {
         </h1>
         <p className={`mt-5 max-w-[60ch] text-[17px] leading-[2.2] text-text-muted ${lang === "ur" ? "font-urdu" : ""}`}>
           {t(
-            "Ask about the etiquettes of the spiritual path and the rights of the shaykh, with the relevant chapter and section.",
-            "راہِ سلوک کے آداب اور حقوقِ شیخ کے بارے میں سوال پوچھیے اور متعلقہ باب و فصل کے ساتھ جواب حاصل کیجیے۔",
+            "Ask about the etiquettes of the spiritual path and the rights of the shaykh.",
+            "راہِ سلوک کے آداب اور حقوقِ شیخ کے بارے میں سوال پوچھیے۔",
           )}
         </p>
       </section>
@@ -97,10 +97,7 @@ export default function TasawwufPage() {
             </button>
           ))}
         </div>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <p className={`text-[13px] text-text-dim ${lang === "ur" ? "font-urdu" : ""}`}>
-            {t("Relevant chapters and sections are shown with each answer.", "ہر جواب کے ساتھ متعلقہ باب اور فصل دکھائے جائیں گے۔")}
-          </p>
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
           <button
             type="submit"
             disabled={!query.trim() || busy}

@@ -8,14 +8,14 @@ import { useLang } from "@/lib/lang";
 
 const SUGGESTIONS = {
   en: [
-    "How can I purify my heart?",
-    "What are practical ways to develop sincerity?",
-    "How can I overcome spiritual distractions?",
+    "What are the virtues of glorifying Allah and declaring His perfection?",
+    "What are the virtues of earning halal provision and showing selflessness toward one another?",
+    "What are the virtues and etiquettes of visiting the sick?",
   ],
   ur: [
-    "دل کی اصلاح کیسے کی جائے؟",
-    "اخلاص پیدا کرنے کے عملی طریقے کیا ہیں؟",
-    "روحانی غفلت سے کیسے بچا جا سکتا ہے؟",
+    "تسبیح اور اللہ کی پاکی بیان کرنے کی کیا فضیلت ہے؟",
+    "رزقِ حلال کمانے اور باہمی ایثار کی کیا فضیلت ہے؟",
+    "بیمار کی عیادت کرنے کی فضیلت اور آداب کیا ہیں؟",
   ],
 };
 

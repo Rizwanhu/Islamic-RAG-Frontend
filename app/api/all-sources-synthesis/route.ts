@@ -17,6 +17,41 @@ const geminiResponseSchema = z.object({
   }).optional(),
 });
 
+function parseGeminiAnswer(data: unknown) {
+  const parsedResponse = geminiResponseSchema.safeParse(data);
+  if (!parsedResponse.success) {
+    return { failure: "empty" as const };
+  }
+
+  const response = parsedResponse.data;
+  const candidate = response.candidates?.[0];
+  const responseText = candidate?.content?.parts
+    .map((part) => part.text ?? "")
+    .join("")
+    .trim();
+  if (!responseText) {
+    return {
+      failure: "empty" as const,
+      blockReason: response.promptFeedback?.blockReason,
+      finishReason: candidate?.finishReason,
+    };
+  }
+
+  let responseJson: unknown;
+  try {
+    responseJson = JSON.parse(responseText);
+  } catch {
+    return { failure: "format" as const, finishReason: candidate?.finishReason };
+  }
+
+  const parsedAnswer = z.object({ answer: z.string().trim().min(1).max(12000) }).safeParse(responseJson);
+  if (!parsedAnswer.success) {
+    return { failure: "format" as const, finishReason: candidate?.finishReason };
+  }
+
+  return { answer: parsedAnswer.data.answer };
+}
+
 export async function POST(request: Request) {
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > 1_000_000) {
@@ -69,6 +104,7 @@ export async function POST(request: Request) {
 
     let activeModel = model;
     let upstream: Response | undefined;
+    let parsedGeminiResult: ReturnType<typeof parseGeminiAnswer> | undefined;
     for (let index = 0; index < models.length; index += 1) {
       activeModel = models[index];
       upstream = await fetch(
@@ -86,13 +122,27 @@ export async function POST(request: Request) {
 
       const canTryNextModel = index < models.length - 1
         && (upstream.status === 429 || upstream.status >= 500);
-      if (upstream.ok || !canTryNextModel) break;
+      if (!upstream.ok) {
+        if (!canTryNextModel) break;
 
-      console.warn("[All-sources synthesis] Gemini model unavailable; trying next model.", {
-        status: upstream.status,
-        model: activeModel,
-        nextModel: models[index + 1],
-      });
+        console.warn("[All-sources synthesis] Gemini model unavailable; trying next model.", {
+          status: upstream.status,
+          model: activeModel,
+          nextModel: models[index + 1],
+        });
+        continue;
+      }
+
+      parsedGeminiResult = parseGeminiAnswer(await upstream.json().catch(() => null));
+      if ("answer" in parsedGeminiResult) break;
+
+      if (index < models.length - 1) {
+        console.warn("[All-sources synthesis] Gemini returned no usable answer; trying next model.", {
+          model: activeModel,
+          blockReason: parsedGeminiResult.blockReason,
+          finishReason: parsedGeminiResult.finishReason,
+        });
+      }
     }
 
     if (!upstream) {
@@ -150,38 +200,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const upstreamData: unknown = await upstream.json();
-    const geminiResponse = geminiResponseSchema.safeParse(upstreamData);
-    const responseText = geminiResponse.success
-      ? geminiResponse.data.candidates?.[0]?.content?.parts
-        ?.map((part) => part.text ?? "")
-        .join("")
-        .trim()
-      : undefined;
-    if (!responseText) {
-      const blockReason = geminiResponse.success ? geminiResponse.data.promptFeedback?.blockReason : undefined;
+    if (!parsedGeminiResult || !("answer" in parsedGeminiResult)) {
+      const blockReason = parsedGeminiResult?.blockReason;
+      const responseFailure = parsedGeminiResult?.failure ?? "empty";
+      console.error("[All-sources synthesis] Gemini returned no usable answer from configured models.", {
+        model: activeModel,
+        blockReason,
+        finishReason: parsedGeminiResult?.finishReason,
+        failure: responseFailure,
+      });
       return Response.json(
-        { message: blockReason
-          ? `Gemini could not process this request (${blockReason}). Please rephrase the question.`
-          : "Gemini returned an empty or unexpected response." },
-        { status: 502 },
-      );
-    }
-
-    let responseJson: unknown;
-    try {
-      responseJson = JSON.parse(responseText);
-    } catch {
-      return Response.json(
-        { message: "Gemini returned an answer in an unexpected format." },
-        { status: 502 },
-      );
-    }
-
-    const parsedAnswer = z.object({ answer: z.string().trim().min(1).max(12000) }).safeParse(responseJson);
-    if (!parsedAnswer.success) {
-      return Response.json(
-        { message: "Gemini returned an answer in an unexpected format." },
+        { message: responseFailure === "format"
+          ? "Gemini returned an answer in an unexpected format."
+          : blockReason
+            ? `Gemini could not process this request (${blockReason}). Please rephrase the question.`
+            : "Gemini returned an empty or unexpected response." },
         { status: 502 },
       );
     }
@@ -189,8 +222,11 @@ export async function POST(request: Request) {
     if (activeModel !== model) {
       console.info("[All-sources synthesis] Gemini fallback model succeeded.", { model: activeModel });
     }
-    return Response.json(parsedAnswer.data);
-  } catch {
+    return Response.json({ answer: parsedGeminiResult.answer });
+  } catch (error) {
+    console.error("[All-sources synthesis] Gemini request could not be completed.", {
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
     return Response.json(
       { message: "Could not reach Gemini. Please try again." },
       { status: 502 },
